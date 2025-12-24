@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>まほうの刺繍図鑑：季節の物語</title>
+    <style>
+        :root {
+            --thread-red: #ff5252; --thread-blue: #448aff; --thread-green: #4caf50; --gold: #ffd700;
+        }
+
+        /* 季節ごとの背景設定 */
+        .spring { --bg: #fff0f5; --accent: #ff69b4; --deco: "🌸"; }
+        .summer { --bg: #e0f7fa; --accent: #00bcd4; --deco: "🌻"; }
+        .autumn { --bg: #fff3e0; --accent: #e65100; --deco: "🍁"; }
+        .winter { --bg: #eceff1; --accent: #607d8b; --deco: "❄️"; }
+
+        body {
+            margin: 0; padding: 0; font-family: 'Hiragino Maru Gothic ProN', sans-serif;
+            background-color: var(--bg); color: #4e342e;
+            display: flex; flex-direction: column; align-items: center; transition: 0.5s;
+        }
+
+        /* 季節の装飾 */
+        body::before { content: var(--deco); position: fixed; top: 10px; left: 10px; font-size: 40px; opacity: 0.3; }
+        body::after { content: var(--deco); position: fixed; bottom: 10px; right: 10px; font-size: 40px; opacity: 0.3; }
+
+        #game-container {
+            width: 95%; max-width: 500px; background: rgba(255,255,255,0.9);
+            border: 6px double #8d6e63; border-radius: 30px;
+            margin: 10px; padding: 15px; box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+        }
+
+        .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; background: rgba(200,200,200,0.1); padding: 10px; border-radius: 15px; font-size: 13px; }
+        .hp-bar-outer { width: 100%; height: 10px; background: #ddd; border-radius: 5px; grid-column: span 2; margin-top: 5px; overflow: hidden; }
+        #hp-bar-inner { width: 100%; height: 100%; background: var(--accent); transition: width 0.3s; }
+
+        .stitch-frame {
+            width: 180px; height: 180px; border: 8px solid #d2691e; border-radius: 50%;
+            margin: 20px auto; background: white; display: flex; justify-content: center;
+            align-items: center; font-size: 80px; position: relative;
+        }
+
+        /* サポートキャラの演出 */
+        .helper {
+            position: absolute; font-size: 30px; animation: float 3s infinite ease-in-out;
+        }
+        @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+
+        .action-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 15px; }
+        .btn { border: none; padding: 12px 5px; border-radius: 15px; color: white; cursor: pointer; font-weight: bold; font-size: 11px; box-shadow: 0 4px rgba(0,0,0,0.2); }
+        .btn-upgrade { background: #9c27b0; grid-column: span 3; }
+        .btn-item { background: #ffb74d; grid-column: span 3; color: #5d4037; }
+
+        .damage-popup { position: absolute; font-weight: bold; font-size: 30px; color: #ff5252; animation: popup 0.8s forwards; pointer-events: none; z-index: 10; }
+        @keyframes popup { 0% { opacity:0; transform:translateY(0); } 20% { opacity:1; } 100% { opacity:0; transform:translateY(-100px); } }
+
+        .log { height: 80px; overflow-y: auto; background: #fff; border: 1px solid #d7ccc8; margin: 10px 0; padding: 8px; font-size: 12px; border-radius: 10px; }
+        .hidden { display: none; }
+        .flash { background-color: #fff !important; }
+    </style>
+</head>
+<body class="spring">
+
+<div id="game-container">
+    <h2 style="text-align:center; margin:5px 0;">🧶 まほうの刺繍図鑑</h2>
+    
+    <div class="stats-grid">
+        <div>Lv: <span id="lv">1</span></div>
+        <div>ボタン: <span id="money">0</span>個</div>
+        <div>針ランク: <span id="weapon-lv">1</span></div>
+        <div>仲間: <span id="helper-count">0</span>人</div>
+        <div style="text-align:right; grid-column: span 2;">HP: <span id="hp-val">100/100</span></div>
+        <div class="hp-bar-outer"><div id="hp-bar-inner"></div></div>
+    </div>
+
+    <div class="stitch-frame" id="enemy-ui">
+        <span id="enemy-emoji">🧶</span>
+        <div id="helper-pos" class="helper" style="left:-40px; top:40px;"></div>
+    </div>
+    <div id="enemy-info" style="text-align:center; font-weight:bold;">???</div>
+
+    <div class="action-grid">
+        <button class="btn" style="background:var(--thread-red)" onclick="attack('red')">赤で縫う</button>
+        <button class="btn" style="background:var(--thread-blue)" onclick="attack('blue')">青で縫う</button>
+        <button class="btn" style="background:var(--thread-green)" onclick="attack('green')">緑で縫う</button>
+        <button class="btn btn-upgrade" onclick="upgradeWeapon()">🪡 針を研ぐ (<span id="upgrade-cost">30</span>ボタン)</button>
+        <button class="btn btn-item" onclick="useItem()">💖 クッションを使う (<span id="items">1</span>)</button>
+    </div>
+
+    <div class="log" id="log"></div>
+
+    <div style="display:flex; justify-content: space-around; margin:10px 0;">
+        <button class="btn" style="background:#8d6e63; padding:8px 15px;" onclick="saveGame()">セーブ</button>
+        <button class="btn" style="background:#8d6e63; padding:8px 15px;" onclick="toggleCollection()">図鑑</button>
+    </div>
+
+    <div style="text-align:center; margin: 10px 0;">
+        <a href="https://px.a8.net/svt/ejp?a8mat=45FY5Z+44UE0I+25KS+6EU6P" rel="nofollow">
+        <img border="0" width="300" height="250" alt="" src="https://www29.a8.net/svt/bgt?aid=251006903250&wid=001&eno=01&mid=s00000010054001077000&mc=1"></a>
+    </div>
+
+    <div id="collection-screen" class="hidden">
+        <h4 style="margin:5px 0;">見つけた刺繍</h4>
+        <div id="collection" style="display:flex; flex-wrap:wrap; gap:5px;"></div>
+    </div>
+</div>
+
+<footer style="font-size:10px; width:90%; color:#8d6e63; text-align:center; padding:20px;">
+    <p><b>プライバシーポリシー:</b> 当サイトは進行状況の保存にLocalStorageを使用します。広告サービスによりCookieが使用される場合があります。</p>
+</footer>
+
+<script>
+    const enemyData = [
+        { id:0, name: "野良の毛糸玉", emoji: "🧶", hp: 40, exp: 20, color: "red" },
+        { id:1, name: "いたずらハサミ", emoji: "✂️", hp: 70, exp: 50, color: "blue" },
+        { id:2, name: "迷子の指抜き", emoji: "🪡", hp: 120, exp: 90, color: "green" },
+        { id:3, name: "毒色のフェルト", emoji: "🍄", hp: 200, exp: 180, color: "red" },
+        { id:4, name: "魔法のボタン", emoji: "🔘", hp: 350, exp: 300, color: "blue" },
+        { id:5, name: "裁縫箱の巨龍", emoji: "🐲", hp: 1500, exp: 2000, color: "green" }
+    ];
+
+    let player = { lv: 1, hp: 100, maxHp: 100, exp: 0, items: 1, money: 0, weaponLv: 1, helpers: [], collection: [] };
+    let enemy = null;
+
+    function init() {
+        setSeason();
+        loadGame();
+        spawnEnemy();
+        updateUI();
+        addLog("刺繍の旅へようこそ！");
+    }
+
+    function setSeason() {
+        const month = new Date().getMonth() + 1;
+        const body = document.body;
+        body.classList.remove('spring', 'summer', 'autumn', 'winter');
+        if (month >= 3 && month <= 5) body.classList.add('spring');
+        else if (month >= 6 && month <= 8) body.classList.add('summer');
+        else if (month >= 9 && month <= 11) body.classList.add('autumn');
+        else body.classList.add('winter');
+    }
+
+    function spawnEnemy() {
+        const maxId = Math.min(Math.floor(player.lv / 1.5), enemyData.length - 1);
+        const r = Math.floor(Math.random() * (maxId + 1));
+        enemy = { ...enemyData[r], currentHp: enemyData[r].hp };
+        if(!player.collection.includes(enemy.id)) player.collection.push(enemy.id);
+        document.getElementById('enemy-emoji').innerText = enemy.emoji;
+        document.getElementById('enemy-info').innerText = `${enemy.name}`;
+    }
+
+    function attack(pColor) {
+        let mult = 1.0;
+        if ((pColor === 'red' && enemy.color === 'green') || (pColor === 'blue' && enemy.color === 'red') || (pColor === 'green' && enemy.color === 'blue')) mult = 2.0;
+        else if (pColor === enemy.color) mult = 1.0;
+        else mult = 0.5;
+
+        let isCrit = Math.random() < 0.1;
+        let damage = Math.floor(((player.lv * 7) + (player.weaponLv * 10)) * mult);
+        if(isCrit) { damage *= 3; document.body.classList.add('flash'); setTimeout(()=>document.body.classList.remove('flash'),100); }
+
+        // 仲間の追撃
+        let helperDmg = player.helpers.length * 15;
+        damage += helperDmg;
+
+        enemy.currentHp -= damage;
+        showPop(damage, isCrit);
+
+        if (enemy.currentHp <= 0) {
+            player.money += (10 + enemy.id * 10);
+            player.exp += enemy.exp;
+            addLog(`${enemy.name}を完成させた！`);
+            checkEvents();
+            spawnEnemy();
+        } else {
+            let eDmg = 5 + player.lv * 2;
+            player.hp -= eDmg;
+            if (player.hp <= 0) { player.hp = Math.floor(player.maxHp/2); spawnEnemy(); addLog("一度休憩して再開..."); }
+        }
+        updateUI();
+    }
+
+    function checkEvents() {
+        if (player.lv >= 3 && !player.helpers.includes("🎀")) {
+            player.helpers.push("🎀");
+            addLog("仲間に「リボンの妖精」が加わった！追撃してくれるよ。");
+        }
+        if (player.lv >= 7 && !player.helpers.includes("🧷")) {
+            player.helpers.push("🧷");
+            addLog("仲間に「安全ピンの騎士」が加わった！");
+        }
+        const next = player.lv * 70;
+        if (player.exp >= next) {
+            player.lv++; player.exp = 0; player.maxHp += 20; player.hp = player.maxHp;
+            addLog(`レベルアップ！Lv${player.lv}`);
+        }
+    }
+
+    function showPop(n, crit) {
+        const p = document.createElement('div');
+        p.className = 'damage-popup' + (crit?' gold':'');
+        p.innerText = crit ? "CRITICAL! " + n : n;
+        p.style.left = "50%"; p.style.top = "40%";
+        document.getElementById('enemy-ui').appendChild(p);
+        setTimeout(()=>p.remove(), 800);
+    }
+
+    function updateUI() {
+        document.getElementById('lv').innerText = player.lv;
+        document.getElementById('money').innerText = player.money;
+        document.getElementById('weapon-lv').innerText = player.weaponLv;
+        document.getElementById('hp-val').innerText = `${player.hp}/${player.maxHp}`;
+        document.getElementById('items').innerText = player.items;
+        document.getElementById('upgrade-cost').innerText = player.weaponLv * 35;
+        document.getElementById('hp-bar-inner').style.width = (player.hp/player.maxHp*100) + "%";
+        document.getElementById('helper-count').innerText = player.helpers.length;
+        document.getElementById('helper-pos').innerText = player.helpers.join("");
+    }
+
+    function upgradeWeapon() {
+        let cost = player.weaponLv * 35;
+        if(player.money >= cost) { player.money -= cost; player.weaponLv++; updateUI(); addLog("針を研いだ！"); }
+    }
+
+    function useItem() {
+        if(player.items > 0) { player.items--; player.hp = player.maxHp; updateUI(); addLog("クッションで全快！"); }
+    }
+
+    function addLog(m) {
+        const l = document.getElementById('log');
+        l.innerHTML = `<div>${m}</div>` + l.innerHTML;
+    }
+
+    function saveGame() { localStorage.setItem('embroidery_final', JSON.stringify(player)); alert("セーブ完了！"); }
+    function loadGame() { const s = localStorage.getItem('embroidery_final'); if(s) player = JSON.parse(s); }
+    function toggleCollection() { 
+        document.getElementById('collection-screen').classList.toggle('hidden');
+        const c = document.getElementById('collection'); c.innerHTML = "";
+        enemyData.forEach(e => {
+            const span = document.createElement('span');
+            span.style.fontSize = "30px"; span.style.opacity = player.collection.includes(e.id) ? "1" : "0.1";
+            span.innerText = e.emoji; c.appendChild(span);
+        });
+    }
+
+    window.onload = init;
+</script>
+</body>
+</html>
